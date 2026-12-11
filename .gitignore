@@ -10,3 +10,5 @@ chatpaglu.db
 *.db
 .venv/
 venv/
+.ideavo/project
+*.log
