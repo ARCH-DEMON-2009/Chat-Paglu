@@ -147,7 +147,9 @@ async def help_command(update, context):
         '/baka <user> <text> - send a private whisper\n'
         '/daily - daily tip\n'
         '/pfp - your profile picture info\n'
-        '/myinfo - your personal status'
+        '/myinfo - your personal status\n'
+        '/testseries - View test series links\n'
+        '/contact - Contact admin for help'
     )
     await update.message.reply_text(help_text)
 
@@ -314,9 +316,7 @@ async def love_command(update, context):
         )
         await update.message.reply_text(f'{mention} {response}')
         return
-    if chat_type in {'group', 'supergroup'} and not settings.love_mode_allowed_in_groups:
-        await update.message.reply_text('Love mode is disabled in groups here.')
-        return
+    # Remove the group check restriction - love mode works in all chats
     set_user_mode(user_id, ChatMode.LOVE)
     if mention:
         await update.message.reply_text(f'Love mode activated for {mention}. I am feeling extra sweet and affectionate today')
@@ -424,6 +424,29 @@ async def myinfo_command(update, context):
     await update.message.reply_text(info)
 
 
+async def testseries_command(update, context):
+    testseries_text = (
+        '📚 Test Series Links:\n\n'
+        'TNC Nursing Course:\n'
+        '  - Lecture site: courses.tncnursing.site\n'
+        '  - Test series: http://Test.tncnursing.site/tnc-tests\n\n'
+        'NNL Nursing App:\n'
+        '  - App download: https://app.nnl1.site\n'
+        '  - Test series: http://Test.tncnursing.site/nnl-tests\n\n'
+        'If you faced any issues or have other questions, please contact:\n'
+        '👉 @Zxkaihelpbot'
+    )
+    await update.message.reply_text(testseries_text)
+
+
+async def contact_command(update, context):
+    await update.message.reply_text(
+        '📧 For support, queries, or to report issues, please message:\n'
+        '@Zxkaihelpbot\n\n'
+        'Our admin will assist you shortly.'
+    )
+
+
 async def handle_text_message(update, context):
     if update.message is None or not update.message.text:
         return
@@ -516,20 +539,6 @@ async def baka_command(update, context):
     await update.message.reply_text(f'👶 {target_text} ... *whisper* ... shh!')
 
 
-async def myinfo_command(update, context):
-    user_id = str(update.effective_user.id)
-    facts = memory_store.get_user_facts(user_id)
-    cooldown_remaining = settings.per_user_cooldown_seconds - int(time.time() - last_bot_response.get(user_id, 0))
-    participation = 'enabled' if settings.group_participation_enabled else 'disabled'
-    info = (
-        f'👤 Your personal status:\n'
-        f'Memory facts saved: {len(facts)}\n'
-        f'Group participation: {participation}\n'
-        f'Cooldown: {max(0, cooldown_remaining)}s remaining\n'
-        f'Vision: {str(settings.vision_enabled).lower()}\n'
-        f'Love mode: {get_user_mode(user_id)}'
-    )
-    await update.message.reply_text(info)
 
 
 async def sticker_command(update, context):
@@ -578,6 +587,8 @@ def register_commands(application):
     application.add_handler(CommandHandler('daily', tip_command))
     application.add_handler(CommandHandler('pfp', myinfo_command))
     application.add_handler(CommandHandler('myinfo', myinfo_command))
+    application.add_handler(CommandHandler('testseries', testseries_command))
+    application.add_handler(CommandHandler('contact', contact_command))
     application.add_handler(CommandHandler('admin_quit', admin_quit))
     application.add_handler(CommandHandler('sticker', sticker_command))
     application.add_handler(CommandHandler('sticker_pack', sticker_pack_command))
