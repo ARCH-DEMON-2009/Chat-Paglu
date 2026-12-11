@@ -1,0 +1,18 @@
+{
+  "systemSetup": [],
+  "templateName": "custom",
+  "projectDependencies": [
+    {"name": "Install Python dependencies", "command": "pip install -r requirements.txt"}
+  ],
+  "codeChecks": [
+    {"name": "Run Python tests", "command": "pytest"}
+  ],
+  "buildSteps": [],
+  "runStep": {"name": "Start Bot", "command": "python main.py --port 3000", "port": 3000},
+  "deploySteps": [
+    {"name": "Deploy to Render", "command": "python main.py"}
+  ],
+  "cleanupFiles": ["__pycache__", ".pytest_cache", "*.pyc"],
+  "packageManager": "uv",
+  "envPaths": [{"name": "default", "path": ".env"}]
+}
