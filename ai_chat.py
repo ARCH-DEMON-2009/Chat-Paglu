@@ -1,6 +1,7 @@
 import logging
 import os
 import random
+import re
 
 from character.profile import build_character_prompt
 
@@ -23,6 +24,14 @@ DIRTY_KEYWORDS = [
 ]
 ABUSE_KEYWORDS = ['fuck', 'shit', 'bastard', 'asshole', 'bitch', 'chutiya', 'gaandu', 'saala', 'madarchod', 'behenchod', 'randi']
 ADVICE_KEYWORDS = ['you should', 'try to', 'maybe you', 'consider', 'i think you']
+
+STICKER_PACKS = {
+    'tsundere': 'CAACAgUAAxkBAAEJHm1qI6O8ypJgmA2I8gADLAACAAMAA3gAAv8A',
+    'anime_girl': 'CAACAgUAAxkBAAEJHm1qI6O8ypJgmA2I8gADLAACAAMAA3gAAv8A',
+    'pink_girls': 'CAACAgUAAxkBAAEJHm1qI6O8ypJgmA2I8gADLAACAAMAA3gAAv8A',
+    'fun': 'CAACAgUAAxkBAAEJHm1qI6O8ypJgmA2I8gADLAACAAMAA3gAAv8A',
+    'reactions': 'CAACAgUAAxkBAAEJHm1qI6O8ypJgmA2I8gADLAACAAMAA3gAAv8A',
+}
 
 
 def is_dirty_message(message: str) -> bool:
@@ -102,7 +111,11 @@ def get_group_response(chat_id: str, user_name: str, user_message: str) -> str:
         user_message,
         user_name,
         'normal',
-        random.choice(['heyy 😂', 'wait what happened?', 'ohhh I get you', 'that’s actually kinda funny', 'nahhh 💀']),
+        random.choice([
+            'heyy 😂', 'wait what happened?', 'ohhh I get you', "that's actually kinda funny",
+            'nahhh 💀', 'true dat!', 'I feel you', 'lol fair enough',
+            'hmmm interesting', 'no way!', 'tell me more', 'cool story bro',
+        ]),
     )
 
 
@@ -117,12 +130,23 @@ def get_ai_response(user_id: str, user_message: str, user_name: str = 'User') ->
     if 'remember' in lower and ('minecraft' in lower or 'like' in lower):
         return 'Got it, I’ll remember that. 😌'
     history = conversation_history.setdefault(str(user_id), [])
-    return _generate_response(history, user_message, user_name, 'normal', random.choice(['heyy 😊', 'wait, seriously?', 'hmm?', 'yeah, that makes sense', 'nahhh 💀']))
+    return _generate_response(history, user_message, user_name, 'normal', random.choice([
+        'heyy 😊', 'wait, seriously?', 'hmm?', 'yeah, that makes sense',
+        'nahhh 💀', 'true dat!', 'I feel you', 'lol fair enough',
+        'hmmm interesting', 'no way!', 'tell me more', 'cool story bro',
+    ]))
 
 
 def get_abuse_response(user_id: str, user_message: str, user_name: str = 'User') -> str:
     history = conversation_history.setdefault(str(user_id), [])
-    fallback = random.choice(['bro look who’s talking 😭', 'okay okay, the confidence is loud but the facts are missing 😌', 'you’re giving comedy energy today, I’ll give you that'])
+    fallback = random.choice([
+        'bro look who’s talking 😭',
+        'okay okay, the confidence is loud but the facts are missing 😌',
+        'you’re giving comedy energy today, I’ll give you that',
+        'chill out, I was just joking 😅',
+        'my bad if I triggered you, no need to get aggressive 🙏',
+        'relax, it’s all in good fun! 😌',
+    ])
     return _generate_response(history, user_message, user_name, 'abuse', fallback)
 
 
@@ -132,6 +156,8 @@ def get_lover_response(user_id: str, user_message: str, user_name: str = 'User')
         fallback = 'heyy, I’m glad you messaged me ❤️'
     elif 'love' in lower or 'miss' in lower:
         fallback = 'aww, you’re making me smile a little too much right now 😭❤️'
+    elif 'bye' in lower or 'goodbye' in lower:
+        fallback = 'bye bye! come back soon 😢❤️'
     else:
         fallback = 'you really know how to make my day better, huh? ❤️'
     history = conversation_history.setdefault(str(user_id), [])
@@ -196,3 +222,11 @@ def add_to_group_history(chat_id: str, user_name: str, message: str):
     group_conversation_history.setdefault(str(chat_id), []).append({'role': 'user', 'text': f'{user_name}: {message}'})
     if len(group_conversation_history[str(chat_id)]) > 50:
         group_conversation_history[str(chat_id)] = group_conversation_history[str(chat_id)][-50:]
+
+
+# Sticker emoji fallback responses for when bot wants to send stickers
+STICKER_EMOJI = [
+    '😂', '😌', '😍', '🥰', '😋', '😎', '🤖', '💖', '💕', '💞',
+    '💛', '💚', '💙', '💜', '🤎', '🖤', '💪', '🔥', '❤️', '💔',
+    '😭', '😡', '😎', '🤔', '😜', '😝', '🤑', '😱', '😵', '🤯',
+]

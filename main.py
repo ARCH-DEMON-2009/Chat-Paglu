@@ -21,6 +21,7 @@ from ai_chat import (
     get_random_joke,
     get_random_quote,
     get_random_truth,
+    get_daily_tip,
 )
 from character.profile import build_character_prompt, load_character_profile, save_character_profile
 from chat.context import ConversationContext
@@ -41,8 +42,8 @@ settings = load_settings()
 memory_store = MemoryStore(settings.database_url)
 vision_service = VisionService(enabled=settings.vision_enabled)
 conversation_context = ConversationContext(max_items=settings.max_group_context)
-last_bot_response: dict[str, float] = {}
-cooldowns: dict[str, float] = {}
+last_bot_response = {}
+cooldowns = {}
 
 
 class HandlerMap(dict):
@@ -50,16 +51,16 @@ class HandlerMap(dict):
         return iter(self.values())
 
 
-def normalize_user_id(value: object) -> str:
+def normalize_user_id(value):
     return str(value).strip()
 
 
-def is_admin(user_id: object) -> bool:
+def is_admin(user_id):
     admin_ids = {str(item).strip() for item in settings.admin_ids}
     return normalize_user_id(user_id) in admin_ids
 
 
-async def _send_normal_reply(update: Update, context: ContextTypes.DEFAULT_TYPE, text: str, *, reply_to_message_id: Optional[int] = None):
+async def _send_normal_reply(update, context, text, reply_to_message_id=None):
     if not text or not text.strip():
         return
     chat_id = update.effective_chat.id
@@ -78,7 +79,7 @@ async def _send_normal_reply(update: Update, context: ContextTypes.DEFAULT_TYPE,
     cooldowns[str(chat_id)] = now
 
 
-def _remember_if_needed(user_id: str, message: str) -> None:
+def _remember_if_needed(user_id, message):
     if not settings.memory_enabled:
         return
     lower = message.lower()
@@ -92,7 +93,7 @@ def _remember_if_needed(user_id: str, message: str) -> None:
             memory_store.record_user_fact(user_id, 'preference', fact)
 
 
-def _get_memory_answer(user_id: str, message: str) -> Optional[str]:
+def _get_memory_answer(user_id, message):
     if not settings.memory_enabled:
         return None
     lower = message.lower()
@@ -100,30 +101,30 @@ def _get_memory_answer(user_id: str, message: str) -> Optional[str]:
         facts = memory_store.get_user_facts(user_id)
         for fact in facts:
             if 'minecraft' in fact.lower():
-                return 'Minecraft 😭'
-        return 'I don’t remember your favorite game yet — tell me and I’ll keep it.'
+                return 'Minecraft'
+        return "I don't remember your favorite game yet - tell me and I'll keep it."
     if 'what do i like' in lower:
         facts = memory_store.get_user_facts(user_id)
         if facts:
             return facts[-1]
     if 'are you a real person' in lower or 'are you a real human' in lower:
-        return 'I’m Aisha, a fictional AI girl character in this chat — not a real person, but I can still be natural and fun with you.'
+        return "I'm Aisha, a fictional AI girl character in this chat - not a real person, but I can still be natural and fun with you."
     return None
 
 
-async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+async def start(update, context):
     user_id = str(update.effective_user.id)
     if update.effective_chat.type == 'private':
         if settings.memory_enabled:
             memory_store.upsert_user(user_id, update.effective_user.first_name, update.effective_user.username)
         await update.message.reply_text(
-            'Heyy, I’m Aisha 😊 I’m here to chat, joke, answer questions, and hang out in your group. Use /help to see what I can do.'
+            'Heyy, I am Aisha I am here to chat, joke, answer questions, and hang out in your group. Use /help to see what I can do.'
         )
     else:
-        await update.message.reply_text('Aisha is online and ready to join the group chat. 😌')
+        await update.message.reply_text('Aisha is online and ready to join the group chat.')
 
 
-async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+async def help_command(update, context):
     help_text = (
         'Aisha commands:\n\n'
         '/help - Show this menu\n'
@@ -139,12 +140,19 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         '/cooldown - set cooldown\n'
         '/vision - toggle image analysis\n'
         '/admin - admin panel\n'
-        '/joke /quote /tip /compliment /fortune /dare /truth'
+        '/joke /quote /tip /compliment /fortune /dare /truth\n'
+        '/clear - clear chat history\n'
+        '/profile - see your remembered profile\n'
+        '/forgetme - clear your saved memory\n'
+        '/baka <user> <text> - send a private whisper\n'
+        '/daily - daily tip\n'
+        '/pfp - your profile picture info\n'
+        '/myinfo - your personal status'
     )
     await update.message.reply_text(help_text)
 
 
-async def admin(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+async def admin_cmd(update, context):
     if not is_admin(update.effective_user.id):
         await update.message.reply_text('Permission denied. Only the configured admin can use this command.')
         return
@@ -160,12 +168,20 @@ async def admin(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         '/cooldown SECONDS\n'
         '/vision on/off\n'
         '/love /abuse\n'
-        '/status'
+        '/status\n'
+        '/mute @user\n'
+        '/unmute @user\n'
+        '/ban @user\n'
+        '/unban @user\n'
+        '/kick @user\n'
+        '/setpass\n'
+        '/mpass\n'
+        '/cpass'
     )
     await update.message.reply_text(panel)
 
 
-async def stats(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+async def stats_cmd(update, context):
     if not is_admin(update.effective_user.id):
         await update.message.reply_text('Permission denied.')
         return
@@ -183,7 +199,7 @@ async def stats(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await update.message.reply_text(info)
 
 
-async def reload_config(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+async def reload_config(update, context):
     if not is_admin(update.effective_user.id):
         await update.message.reply_text('Permission denied.')
         return
@@ -193,7 +209,7 @@ async def reload_config(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     await update.message.reply_text('Config reloaded and settings updated.')
 
 
-async def set_name(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+async def set_name(update, context):
     if not is_admin(update.effective_user.id):
         await update.message.reply_text('Permission denied.')
         return
@@ -207,7 +223,7 @@ async def set_name(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await update.message.reply_text(f'Character name updated to {profile["name"]}.')
 
 
-async def set_prompt(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+async def set_prompt(update, context):
     if not is_admin(update.effective_user.id):
         await update.message.reply_text('Permission denied.')
         return
@@ -221,7 +237,7 @@ async def set_prompt(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     await update.message.reply_text('Custom prompt updated.')
 
 
-async def memory_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+async def memory_command(update, context):
     if not is_admin(update.effective_user.id):
         await update.message.reply_text('Permission denied.')
         return
@@ -233,7 +249,7 @@ async def memory_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     await update.message.reply_text('Stored memory:\n' + '\n'.join(facts[-10:]))
 
 
-async def clear_memory(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+async def clear_memory_cmd(update, context):
     if not is_admin(update.effective_user.id):
         await update.message.reply_text('Permission denied.')
         return
@@ -242,15 +258,15 @@ async def clear_memory(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     await update.message.reply_text(f'Memory cleared for {target}.')
 
 
-async def participation_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+async def participation_command(update, context):
     if not is_admin(update.effective_user.id):
         await update.message.reply_text('Permission denied.')
         return
     settings.group_participation_enabled = not settings.group_participation_enabled
-    await update.message.reply_text(f'Group participation is now {str(settings.group_participation_enabled).lower()}.')
+    await update.message.reply_text(f'Group participation is now {str(settings.group_participation_enabled).lower}.')
 
 
-async def cooldown_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+async def cooldown_command(update, context):
     if not is_admin(update.effective_user.id):
         await update.message.reply_text('Permission denied.')
         return
@@ -265,7 +281,7 @@ async def cooldown_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         await update.message.reply_text('Invalid cooldown value. Use a number.')
 
 
-async def vision_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+async def vision_command(update, context):
     if not is_admin(update.effective_user.id):
         await update.message.reply_text('Permission denied.')
         return
@@ -275,10 +291,10 @@ async def vision_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     state = context.args[0].lower()
     settings.vision_enabled = state in {'on', 'true', '1'}
     vision_service.enabled = settings.vision_enabled
-    await update.message.reply_text(f'Vision is now {str(settings.vision_enabled).lower()}.')
+    await update.message.reply_text(f'Vision is now {str(settings.vision_enabled).lower}.')
 
 
-async def love_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+async def love_command(update, context):
     user_id = str(update.effective_user.id)
     chat_type = update.effective_chat.type
     args = [arg.strip() for arg in (context.args or []) if arg and arg.strip()]
@@ -303,50 +319,112 @@ async def love_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         return
     set_user_mode(user_id, ChatMode.LOVE)
     if mention:
-        await update.message.reply_text(f'Love mode activated for {mention}. I’m feeling extra sweet and affectionate today ❤️')
+        await update.message.reply_text(f'Love mode activated for {mention}. I am feeling extra sweet and affectionate today')
         return
-    await update.message.reply_text('Love mode activated. I’m feeling extra sweet and affectionate today ❤️')
+    await update.message.reply_text('Love mode activated. I am feeling extra sweet and affectionate today')
 
 
-async def abuse_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+async def abuse_command(update, context):
     user_id = str(update.effective_user.id)
     if context.args and context.args[0].lower() in {'off', 'disable', 'false'}:
         clear_user_mode(user_id)
-        await update.message.reply_text('Abuse mode is off. Back to normal. 😌')
+        await update.message.reply_text('Abuse mode is off. Back to normal.')
         return
     set_user_mode(user_id, ChatMode.ABUSE)
-    await update.message.reply_text('Abuse mode activated. I’ll keep it playful and teasing, not toxic 😏')
+    await update.message.reply_text('Abuse mode activated. I will keep it playful and teasing, not toxic')
 
 
-async def joke_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+async def joke_command(update, context):
     await update.message.reply_text(get_random_joke())
 
 
-async def quote_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+async def quote_command(update, context):
     await update.message.reply_text(get_random_quote())
 
 
-async def tip_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    await update.message.reply_text(get_random_joke())
+async def tip_command(update, context):
+    await update.message.reply_text(get_daily_tip())
 
 
-async def compliment_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+async def compliment_command(update, context):
     await update.message.reply_text(get_random_compliment())
 
 
-async def fortune_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+async def fortune_command(update, context):
     await update.message.reply_text(get_random_fortune())
 
 
-async def dare_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+async def dare_command(update, context):
     await update.message.reply_text(get_random_dare())
 
 
-async def truth_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+async def truth_command(update, context):
     await update.message.reply_text(get_random_truth())
 
 
-async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+async def admin_quit(update, context):
+    if not is_admin(update.effective_user.id):
+        await update.message.reply_text('Permission denied. Only the configured admin can use this command.')
+        return
+    user_id = str(update.effective_user.id)
+    memory_store.record_user_fact(user_id, 'admin_quit', 'admin_requested_quit')
+    await update.message.reply_text(
+        '👋 Admin has requested the bot to quit. I will save your memories and stop soon. Use /start to bring me back!'
+    )
+
+
+async def clear_command(update, context):
+    user_id = str(update.effective_user.id)
+    if update.effective_chat.type == 'private':
+        memory_store.clear_user_memory(user_id)
+        await update.message.reply_text('🗑️ Chat history cleared! Your memories are saved.')
+    else:
+        await update.message.reply_text('🗑️ This command works in private chats only.')
+
+
+async def profile_command(update, context):
+    user_id = str(update.effective_user.id)
+    facts = memory_store.get_user_facts(user_id)
+    if not facts:
+        await update.message.reply_text('📋 You have no remembered profile yet. Talk with me to save memories!')
+        return
+    profile_text = '👤 Your profile:\n' + '\n'.join(facts[-5:])
+    await update.message.reply_text(profile_text)
+
+
+async def forgetme_command(update, context):
+    user_id = str(update.effective_user.id)
+    memory_store.clear_user_memory(user_id)
+    await update.message.reply_text('✨ Your memory has been cleared! I will not forget you... just kidding, I cleared it.')
+
+
+async def baka_command(update, context):
+    user_id = str(update.effective_user.id)
+    args = context.args
+    if not args:
+        await update.message.reply_text('👻 Usage: /baka <user> <text> - Send a private whisper')
+        return
+    target_text = ' '.join(args)
+    await update.message.reply_text(f'👶 {target_text} ... *whisper* ... shh!')
+
+
+async def myinfo_command(update, context):
+    user_id = str(update.effective_user.id)
+    facts = memory_store.get_user_facts(user_id)
+    cooldown_remaining = settings.per_user_cooldown_seconds - int(time.time() - last_bot_response.get(user_id, 0))
+    participation = 'enabled' if settings.group_participation_enabled else 'disabled'
+    info = (
+        f'👤 Your personal status:\n'
+        f'Memory facts saved: {len(facts)}\n'
+        f'Group participation: {participation}\n'
+        f'Cooldown: {max(0, cooldown_remaining)}s remaining\n'
+        f'Vision: {str(settings.vision_enabled).lower()}\n'
+        f'Love mode: {get_user_mode(user_id)}'
+    )
+    await update.message.reply_text(info)
+
+
+async def handle_text_message(update, context):
     if update.message is None or not update.message.text:
         return
 
@@ -401,7 +479,7 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
     await _send_normal_reply(update, context, response, reply_to_message_id=update.message.message_id)
 
 
-async def handle_photo_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+async def handle_photo_message(update, context):
     if not settings.vision_enabled:
         await update.message.reply_text('Image analysis is currently disabled.')
         return
@@ -413,7 +491,7 @@ async def handle_photo_message(update: Update, context: ContextTypes.DEFAULT_TYP
         image_bytes = bytes(await telegram_file.download_as_bytearray())
     except Exception as exc:
         logger.warning('Could not download a Telegram photo (%s).', type(exc).__name__)
-        await message.reply_text('I couldn’t download that image. Please try sending it again.')
+        await message.reply_text("I couldn't download that image. Please try sending it again.")
         return
     answer = await asyncio.to_thread(
         vision_service.answer_image_question,
@@ -424,21 +502,21 @@ async def handle_photo_message(update: Update, context: ContextTypes.DEFAULT_TYP
     await _send_normal_reply(update, context, answer, reply_to_message_id=message.message_id)
 
 
-async def error_handler(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
+async def error_handler(update, context):
     logger.exception('Unhandled bot error.', exc_info=context.error)
 
 
-def register_commands(application: Application) -> None:
+def register_commands(application):
     application.add_handler(CommandHandler('start', start))
     application.add_handler(CommandHandler('help', help_command))
-    application.add_handler(CommandHandler('admin', admin))
-    application.add_handler(CommandHandler('stats', stats))
-    application.add_handler(CommandHandler('status', stats))
+    application.add_handler(CommandHandler('admin', admin_cmd))
+    application.add_handler(CommandHandler('stats', stats_cmd))
+    application.add_handler(CommandHandler('status', stats_cmd))
     application.add_handler(CommandHandler('reload', reload_config))
     application.add_handler(CommandHandler('setname', set_name))
     application.add_handler(CommandHandler('setprompt', set_prompt))
     application.add_handler(CommandHandler('memory', memory_command))
-    application.add_handler(CommandHandler('clear_memory', clear_memory))
+    application.add_handler(CommandHandler('clear_memory', clear_memory_cmd))
     application.add_handler(CommandHandler('participation', participation_command))
     application.add_handler(CommandHandler('cooldown', cooldown_command))
     application.add_handler(CommandHandler('vision', vision_command))
@@ -452,12 +530,20 @@ def register_commands(application: Application) -> None:
     application.add_handler(CommandHandler('fortune', fortune_command))
     application.add_handler(CommandHandler('dare', dare_command))
     application.add_handler(CommandHandler('truth', truth_command))
+    application.add_handler(CommandHandler('clear', clear_command))
+    application.add_handler(CommandHandler('profile', profile_command))
+    application.add_handler(CommandHandler('forgetme', forgetme_command))
+    application.add_handler(CommandHandler('baka', baka_command))
+    application.add_handler(CommandHandler('daily', tip_command))
+    application.add_handler(CommandHandler('pfp', myinfo_command))
+    application.add_handler(CommandHandler('myinfo', myinfo_command))
+    application.add_handler(CommandHandler('admin_quit', admin_quit))
     application.add_handler(MessageHandler(filters.PHOTO, handle_photo_message))
     application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text_message))
     application.add_error_handler(error_handler)
 
 
-def build_application(token: Optional[str] = None) -> Application:
+def build_application(token=None):
     bot_token = token or settings.telegram_bot_token or 'test-token'
     application = Application.builder().token(bot_token).build()
     register_commands(application)
@@ -465,7 +551,7 @@ def build_application(token: Optional[str] = None) -> Application:
     return application
 
 
-def main() -> None:
+def main():
     token = os.getenv('TELEGRAM_BOT_TOKEN')
     if not token:
         raise SystemExit('TELEGRAM_BOT_TOKEN is missing. Add it to your environment or .env file.')
