@@ -2,6 +2,7 @@
 """
 Keep-alive script for PythonAnywhere scheduled tasks.
 Sends a message to admin chat to keep the bot responsive.
+Interval: every 30 minutes (previously 10 minutes)
 """
 
 import os
@@ -18,6 +19,9 @@ load_dotenv()
 
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN")
 ADMIN_CHAT_ID = 6412752484  # Your admin chat ID
+
+# Keep-alive interval in seconds (30 minutes = 1800 seconds)
+KEEP_ALIVE_INTERVAL = 1800
 
 async def send_keep_alive():
     """Send a message to admin chat to keep bot alive"""

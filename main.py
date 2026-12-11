@@ -506,6 +506,47 @@ async def error_handler(update, context):
     logger.exception('Unhandled bot error.', exc_info=context.error)
 
 
+async def baka_command(update, context):
+    user_id = str(update.effective_user.id)
+    args = context.args
+    if not args:
+        await update.message.reply_text('👻 Usage: /baka <user> <text> - Send a private whisper')
+        return
+    target_text = ' '.join(args)
+    await update.message.reply_text(f'👶 {target_text} ... *whisper* ... shh!')
+
+
+async def myinfo_command(update, context):
+    user_id = str(update.effective_user.id)
+    facts = memory_store.get_user_facts(user_id)
+    cooldown_remaining = settings.per_user_cooldown_seconds - int(time.time() - last_bot_response.get(user_id, 0))
+    participation = 'enabled' if settings.group_participation_enabled else 'disabled'
+    info = (
+        f'👤 Your personal status:\n'
+        f'Memory facts saved: {len(facts)}\n'
+        f'Group participation: {participation}\n'
+        f'Cooldown: {max(0, cooldown_remaining)}s remaining\n'
+        f'Vision: {str(settings.vision_enabled).lower()}\n'
+        f'Love mode: {get_user_mode(user_id)}'
+    )
+    await update.message.reply_text(info)
+
+
+async def sticker_command(update, context):
+    """Send a random sticker from the available packs"""
+    sticker_name = random.choice(list(STICKER_PACKS.keys()))
+    # In a real implementation, you would send the actual sticker
+    # For now, send the sticker emoji as a fallback
+    emoji = random.choice(STICKER_EMOJI)
+    await update.message.reply_text(f'📎 Here is a sticker: {emoji}')
+
+
+async def sticker_pack_command(update, context):
+    """List available sticker packs"""
+    packs = ', '.join(STICKER_PACKS.keys())
+    await update.message.reply_text(f'📦 Available sticker packs: {packs}')
+
+
 def register_commands(application):
     application.add_handler(CommandHandler('start', start))
     application.add_handler(CommandHandler('help', help_command))
@@ -538,6 +579,8 @@ def register_commands(application):
     application.add_handler(CommandHandler('pfp', myinfo_command))
     application.add_handler(CommandHandler('myinfo', myinfo_command))
     application.add_handler(CommandHandler('admin_quit', admin_quit))
+    application.add_handler(CommandHandler('sticker', sticker_command))
+    application.add_handler(CommandHandler('sticker_pack', sticker_pack_command))
     application.add_handler(MessageHandler(filters.PHOTO, handle_photo_message))
     application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text_message))
     application.add_error_handler(error_handler)
